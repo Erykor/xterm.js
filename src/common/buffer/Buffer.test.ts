@@ -391,6 +391,34 @@ describe('Buffer', () => {
         buffer.resize(5, 10);
         assert.notEqual(buffer.lines.get(0)!.translateToString(), 'abcde');
       });
+      it('should not cut a wide character in half when trimming a cursor line it did not reflow', () => {
+        buffer.fillViewportRows();
+        buffer.resize(5, 10);
+        // 汉语 on three wrapped rows: a wide character at columns 2-3 of each.
+        for (let y = 0; y < 3; y++) {
+          const line = buffer.lines.get(y)!;
+          line.set(0, [0, '汉', 2, '汉'.charCodeAt(0)]);
+          line.set(1, [0, '', 0, 0]);
+          line.set(2, [0, '语', 2, '语'.charCodeAt(0)]);
+          line.set(3, [0, '', 0, 0]);
+          line.isWrapped = y > 0;
+        }
+        // The cursor keeps these rows from being reflowed: they are trimmed,
+        // which cuts 语 at the new right edge.
+        buffer.y = 2;
+        buffer.resize(3, 10);
+        for (let y = 0; y < 3; y++) {
+          assert.equal(buffer.lines.get(y)!.getWidth(2), 1);
+          assert.equal(buffer.lines.get(y)!.translateToString(true), '汉');
+        }
+        // The program clears its last row and moves the cursor away; growing
+        // now reflows the remaining two rows.
+        buffer.lines.get(2)!.replaceCells(0, 3, buffer.getNullCell());
+        buffer.lines.get(2)!.isWrapped = false;
+        buffer.y = 3;
+        buffer.resize(4, 10);
+        assert.equal(buffer.lines.get(0)!.translateToString(true), '汉汉');
+      });
       it('should discard parts of wrapped lines that go out of the scrollback', () => {
         buffer.fillViewportRows();
         optionsService.options.scrollback = 1;

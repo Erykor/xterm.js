@@ -320,6 +320,23 @@ describe('BufferLine', function(): void {
       line.resize(0, createCellData(1, 'a', 1));
       assert.deepEqual(line.toArray(), (Array(0) as any).fill([1, 'a', 1, 'a'.charCodeAt(0)]));
     });
+    it('shrink should not leave half of a wide character in the last column', function(): void {
+      const line = new TestBufferLine(6, createCellData(1, 'a', 1), false);
+      line.set(2, [0, '汉', 2, '汉'.charCodeAt(0)]);
+      line.set(3, [0, '', 0, 0]);
+      line.resize(3, NULL_CELL_DATA);
+      assert.equal(line.getWidth(2), 1);
+      assert.equal(line.getTrimmedLength(), 2);
+      assert.equal(line.translateToString(true), 'aa');
+    });
+    it('shrink should keep a wide character that ends at the new edge', function(): void {
+      const line = new TestBufferLine(6, createCellData(1, 'a', 1), false);
+      line.set(1, [0, '汉', 2, '汉'.charCodeAt(0)]);
+      line.set(2, [0, '', 0, 0]);
+      line.resize(3, NULL_CELL_DATA);
+      assert.equal(line.getWidth(1), 2);
+      assert.equal(line.translateToString(true), 'a汉');
+    });
     it('should remove combining data on replaced cells after shrinking then enlarging', () => {
       const line = new TestBufferLine(10, createCellData(1, 'a', 1), false);
       line.set(2, [ 0, '😁', 1, '😁'.charCodeAt(0) ]);

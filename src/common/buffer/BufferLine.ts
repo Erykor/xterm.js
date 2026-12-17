@@ -417,6 +417,14 @@ export class BufferLine implements IBufferLine {
           delete this._extendedAttrs[key];
         }
       }
+      // A wide character cut at the new edge would leave a width 2 cell in the
+      // last column whose second half is gone; reflow would then read past the
+      // end of the line. Blank it, as reflowing smaller does.
+      if (cols > 0 && this.getWidth(cols - 1) === 2) {
+        delete this._combined[cols - 1];
+        delete this._extendedAttrs[cols - 1];
+        this.setCell(cols - 1, fillCellData);
+      }
     }
     this.length = cols;
     return uint32Cells * 4 * Constants.CLEANUP_THRESHOLD < this._data.buffer.byteLength;
