@@ -196,25 +196,27 @@ export class Buffer extends Disposable implements IBuffer {
       if (this._rows < newRows) {
         for (let y = this._rows; y < newRows; y++) {
           if (this.lines.length < newRows + this.ybase) {
-            if (this._optionsService.rawOptions.windowsPty.backend !== undefined || this._optionsService.rawOptions.windowsPty.buildNumber !== undefined) {
-              // Just add the new missing rows on Windows as conpty reprints the screen with its
-              // view of the world. Once a line enters scrollback for conpty it remains there
-              this.lines.push(new BufferLine(this._stringCache, newCols, nullCell, false));
-            } else {
-              if (this.ybase > 0 && this.lines.length <= this.ybase + this.y + addToY + 1) {
-                // There is room above the buffer and there are no empty elements below the line,
-                // scroll up
-                this.ybase--;
-                addToY++;
-                if (this.ydisp > 0) {
-                  // Viewport is at the top of the buffer, must increase downwards
-                  this.ydisp--;
-                }
-              } else {
-                // Add a blank line if there is no buffer left at the top to scroll to, or if there
-                // are blank lines after the cursor
-                this.lines.push(new BufferLine(this._stringCache, newCols, nullCell, false));
+            const isConpty = this._optionsService.rawOptions.windowsPty.backend !== undefined || this._optionsService.rawOptions.windowsPty.buildNumber !== undefined;
+            // A full list would trim its top line on push without moving ybase, leaving
+            // ybase + rows past its end (a later splice there aliases lines). The list is full
+            // with lines above the viewport only when its capacity is stale, as in an alternate
+            // buffer that was resized while empty.
+            const isFull = this.lines.length === this.lines.maxLength;
+            if (this.ybase > 0 && (isFull || (!isConpty && this.lines.length <= this.ybase + this.y + addToY + 1))) {
+              // There is room above the buffer and there are no empty elements below the line
+              // (or no room below), scroll up. ConPTY otherwise just adds the new missing rows,
+              // as it reprints the screen with its view of the world; once a line enters
+              // scrollback for conpty it remains there.
+              this.ybase--;
+              addToY++;
+              if (this.ydisp > 0) {
+                // Viewport is at the top of the buffer, must increase downwards
+                this.ydisp--;
               }
+            } else {
+              // Add a blank line if there is no buffer left at the top to scroll to, or if there
+              // are blank lines after the cursor
+              this.lines.push(new BufferLine(this._stringCache, newCols, nullCell, false));
             }
           }
         }

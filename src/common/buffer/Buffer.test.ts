@@ -364,6 +364,38 @@ describe('Buffer', () => {
         assert.equal(buffer.lines.get(0)!.translateToString(), 'abcde');
         assert.equal(buffer.lines.get(1)!.translateToString(), '     ');
       });
+      for (const pty of ['none', 'conpty']) {
+        it(`should keep the viewport inside a full list when rows grow (${pty})`, () => {
+          if (pty === 'conpty') {
+            optionsService.options.windowsPty = { backend: 'conpty', buildNumber: 19045 };
+          }
+          // An alternate buffer resized while empty keeps its larger capacity, so it
+          // can hold a line above the viewport.
+          buffer = new TestBuffer(false, optionsService, bufferService, new MockLogService());
+          buffer.resize(INIT_COLS, 10);
+          assert.equal(buffer.lines.maxLength, INIT_ROWS);
+          buffer.fillViewportRows();
+          buffer.lines.push(buffer.getBlankLine(DEFAULT_ATTR_DATA));
+          buffer.ybase = 1;
+          buffer.ydisp = 1;
+          buffer.y = 0;
+          const top = buffer.lines.get(0)!;
+          top.set(0, [0, 't', 1, 't'.charCodeAt(0)]);
+          const cursorLine = buffer.lines.get(1)!;
+          buffer.resize(INIT_COLS, 30);
+          assert.equal(buffer.lines.length, 30);
+          assert.equal(buffer.ybase, 0);
+          assert.equal(buffer.ydisp, 0);
+          assert.strictEqual(buffer.lines.get(0), top);
+          assert.strictEqual(buffer.lines.get(buffer.ybase + buffer.y), cursorLine);
+          // Deleting lines at the bottom of the viewport must not alias them.
+          for (let i = 0; i < 3; i++) {
+            buffer.lines.splice(buffer.ybase + buffer.y, 1);
+            buffer.lines.splice(buffer.ybase + 29, 0, buffer.getBlankLine(DEFAULT_ATTR_DATA));
+          }
+          assert.equal(new Set(Array.from({ length: 30 }, (_, i) => buffer.lines.get(i))).size, 30);
+        });
+      }
       it('should reflow wrapped lines containing the cursor when reflowCursorLine is enabled', () => {
         optionsService.options.reflowCursorLine = true;
         buffer.fillViewportRows();
